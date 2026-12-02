@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { Plus, X, Edit2, UserCheck, UserX } from 'lucide-react';
+import { Plus, X, Edit2, UserCheck, UserX, KeyRound } from 'lucide-react';
 import { auth } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -17,6 +17,8 @@ export default function UsersPage() {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [resetFor, setResetFor] = useState(null); // usuario al que se le restablece la contraseña
+  const [tempPassword, setTempPassword] = useState('');
 
   const load = async () => setUsers(await auth.listUsers());
   useEffect(() => { load().catch(e => toast.error(e.message)); }, []);
@@ -48,10 +50,21 @@ export default function UsersPage() {
     } catch (e) { toast.error(e.message); }
   };
 
+  const handleReset = async () => {
+    if (tempPassword.length < 6) return toast.error('La contraseña tiene que tener al menos 6 caracteres');
+    try {
+      await auth.resetUserPassword(resetFor.id, tempPassword);
+      toast.success(`Contraseña temporal guardada. ${resetFor.username} va a elegir una propia al entrar`);
+      setResetFor(null);
+      setTempPassword('');
+      load();
+    } catch (e) { toast.error(e.message); }
+  };
+
   const toggleActive = async (u) => {
     if (u.id === me.id) return toast.error('No podés desactivar tu propio usuario');
     try {
-      await auth.updateUser(u.id, { full_name: u.full_name, role: u.role, active: !u.active });
+      await auth.updateUser(u.id, { active: !u.active });
       load();
     } catch (e) { toast.error(e.message); }
   };
@@ -93,13 +106,19 @@ export default function UsersPage() {
                   <span className={`badge ${u.active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
                     {u.active ? 'Activo' : 'Inactivo'}
                   </span>
+                  {!!u.must_change_password && <span className="badge bg-amber-100 text-amber-700 ml-1" title="Todavía tiene que elegir su contraseña">Clave pendiente</span>}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-1">
                     <button onClick={() => openEdit(u)} className="p-2 hover:bg-gray-100 rounded-lg text-gray-500" title="Editar">
                       <Edit2 className="w-4 h-4" />
                     </button>
-                    <button onClick={() => toggleActive(u)} className="p-2 hover:bg-gray-100 rounded-lg text-gray-500" title={u.active ? 'Desactivar' : 'Activar'}>
+                    {u.id !== me.id && (
+                      <button onClick={() => { setResetFor(u); setTempPassword(''); }} className="p-2 hover:bg-gray-100 rounded-lg text-gray-500" title="Restablecer contraseña" data-testid={`reset-${u.username}`}>
+                        <KeyRound className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button onClick={() => toggleActive(u)} disabled={u.id === me.id} className="p-2 hover:bg-gray-100 rounded-lg text-gray-500 disabled:opacity-30 disabled:cursor-not-allowed" title={u.id === me.id ? 'No podés desactivar tu propio usuario' : u.active ? 'Desactivar' : 'Activar'}>
                       {u.active ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
                     </button>
                   </div>
@@ -109,6 +128,26 @@ export default function UsersPage() {
           </tbody>
         </table>
       </div>
+
+      {resetFor && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-xl font-bold">Restablecer contraseña</h2>
+              <button onClick={() => setResetFor(null)}><X className="w-5 h-5 text-gray-400" /></button>
+            </div>
+            <p className="text-sm text-gray-500 mb-4">
+              Elegí una contraseña temporal para <b>{resetFor.username}</b> y pasásela. Al entrar, el sistema le va a pedir que elija una propia.
+            </p>
+            <label className="label">Contraseña temporal</label>
+            <input type="text" value={tempPassword} onChange={e => setTempPassword(e.target.value)} className="input" autoComplete="off" data-testid="temp-password" placeholder="Mínimo 6 caracteres" />
+            <div className="flex gap-3 mt-6">
+              <button onClick={() => setResetFor(null)} className="btn-secondary flex-1">Cancelar</button>
+              <button onClick={handleReset} className="btn-primary flex-1" data-testid="reset-confirm">Guardar</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">

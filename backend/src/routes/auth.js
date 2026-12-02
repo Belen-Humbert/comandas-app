@@ -64,22 +64,29 @@ router.post('/password', requireAuth, (req, res) => {
 });
 
 // Listar usuarios (solo admin, para una futura pantalla de "Gestión de personal")
+const ROLES = ['salon', 'admin'];
+const MIN_PASSWORD = 6;
+
 router.get('/users', requireAuth, requireRole('admin'), (req, res) => {
-  const users = db.prepare('SELECT id, username, role, full_name, active FROM users ORDER BY username').all();
+  const users = db.prepare('SELECT id, username, role, full_name, active, must_change_password FROM users ORDER BY username').all();
   res.json(users);
 });
 
-// Crear un nuevo usuario (solo admin puede dar de alta mozos/encargados)
 router.post('/users', requireAuth, requireRole('admin'), (req, res) => {
-  const { username, password, role, full_name } = req.body;
+  const username = String(req.body.username || '').trim();
+  const { password, role } = req.body;
+  const full_name = String(req.body.full_name || '').trim().slice(0, 80);
   if (!username || !password || !role) {
     return res.status(400).json({ error: 'Usuario, contraseña y rol son requeridos' });
   }
-  if (!['salon', 'admin'].includes(role)) {
+  if (!ROLES.includes(role)) {
     return res.status(400).json({ error: 'Rol inválido' });
   }
+  if (String(password).length < MIN_PASSWORD) {
+    return res.status(400).json({ error: `La contraseña tiene que tener al menos ${MIN_PASSWORD} caracteres` });
+  }
 
-  const password_hash = bcrypt.hashSync(password, 10);
+  const password_hash = bcrypt.hashSync(String(password), 10);
   try {
     const result = db.prepare(
       'INSERT INTO users (username, password_hash, role, full_name) VALUES (?, ?, ?, ?)'
@@ -90,11 +97,52 @@ router.post('/users', requireAuth, requireRole('admin'), (req, res) => {
   }
 });
 
-// Desactivar un usuario (no lo borra, para no romper el historial de comandas/cobros que hizo)
+// Editar un usuario: solo se cambian los campos que llegan (full_name, role, active)
 router.put('/users/:id', requireAuth, requireRole('admin'), (req, res) => {
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+  if (!target) return res.status(404).json({ error: 'Usuario no encontrado' });
+
   const { full_name, role, active } = req.body;
+  const next = {
+    full_name: target.full_name,
+    role: target.role,
+    active: target.active,
+  };
+  if (full_name !== undefined) next.full_name = String(full_name || '').trim().slice(0, 80) || null;
+  if (role !== undefined) {
+    if (!ROLES.includes(role)) return res.status(400).json({ error: 'Rol inválido' });
+    next.role = role;
+  }
+  if (active !== undefined) next.active = active ? 1 : 0;
+
+  const isSelf = target.id === req.user.id;
+  if (isSelf && next.active === 0) return res.status(400).json({ error: 'No podés desactivar tu propio usuario' });
+  if (isSelf && next.role !== 'admin' && target.role === 'admin') return res.status(400).json({ error: 'No podés sacarte a vos mismo el rol de administrador' });
+
+  // Siempre tiene que quedar al menos un administrador activo
+  const losesAdmin = target.role === 'admin' && target.active === 1 && (next.role !== 'admin' || next.active === 0);
+  if (losesAdmin) {
+    const others = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND active = 1 AND id != ?").get(target.id).n;
+    if (others === 0) return res.status(400).json({ error: 'No podés dejar el sistema sin un administrador activo' });
+  }
+
   db.prepare('UPDATE users SET full_name=?, role=?, active=? WHERE id=?')
-    .run(full_name, role, active ? 1 : 0, req.params.id);
+    .run(next.full_name, next.role, next.active, target.id);
+  res.json({ ok: true });
+});
+
+// El admin le pone una contraseña temporal a otro usuario (por ejemplo si se la olvidó).
+// El usuario va a tener que elegir una propia al entrar.
+router.post('/users/:id/password', requireAuth, requireRole('admin'), (req, res) => {
+  const target = db.prepare('SELECT id, username FROM users WHERE id = ?').get(req.params.id);
+  if (!target) return res.status(404).json({ error: 'Usuario no encontrado' });
+  if (target.id === req.user.id) return res.status(400).json({ error: 'Tu propia contraseña se cambia desde "Cambiar contraseña"' });
+
+  const temp = String(req.body.new_password || '');
+  if (temp.length < MIN_PASSWORD) return res.status(400).json({ error: `La contraseña tiene que tener al menos ${MIN_PASSWORD} caracteres` });
+  if (temp === 'admin123') return res.status(400).json({ error: 'Esa contraseña es la inicial y la conoce todo el mundo, elegí otra' });
+
+  db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?').run(bcrypt.hashSync(temp, 10), target.id);
   res.json({ ok: true });
 });
 
