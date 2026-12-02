@@ -35,6 +35,7 @@ export const auth = {
   listUsers: () => api.get('/auth/users'),
   createUser: (data) => api.post('/auth/users', data),
   updateUser: (id, data) => api.put(`/auth/users/${id}`, data),
+  resetUserPassword: (id, new_password) => api.post(`/auth/users/${id}/password`, { new_password }),
   changePassword: (current_password, new_password) => api.post('/auth/password', { current_password, new_password }),
 };
 
