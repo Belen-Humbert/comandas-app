@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { Plus, X, Edit2, UserCheck, UserX, KeyRound } from 'lucide-react';
 import { auth } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import BackupSection from '../components/BackupSection';
 
 const ROLES = [
   { value: 'salon', label: 'Salón' },
@@ -128,6 +129,8 @@ export default function UsersPage() {
           </tbody>
         </table>
       </div>
+
+      <BackupSection />
 
       {resetFor && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">

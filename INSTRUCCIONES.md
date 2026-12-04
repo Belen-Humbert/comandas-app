@@ -58,6 +58,13 @@ Después acceder desde ambas PCs a `http://IP-PC:3001`
 7. **Stock** - Control de mercadería con alertas de stock bajo
 8. **Dashboard** - Análiticas diarias, semanales y mensuales
 
+## Copias de seguridad
+
+- El sistema guarda **una copia por día** (la primera vez que arranca ese día, antes de actualizar la base) en `backend/data/backups/`, y conserva las **últimas 20**. Cada copia es la base **entera** (todo el historial hasta ese momento).
+- En **Personal → Copias de seguridad** (solo admin) se ve la lista, se puede **crear una copia ahora** y **descargar** cualquiera (archivo `.db`). Se conservan las últimas 10 copias manuales.
+- **Importante:** las copias automáticas viven en la misma compu que la base. Descargá una de vez en cuando y guardala en otro lado (Drive, pendrive).
+- **Para restaurar una copia:** 1) apagá el backend; 2) guardá el `backend/data/comandas.db` actual por las dudas (renombralo); 3) copiá la copia elegida en `backend/data/` y renombrala `comandas.db`; 4) borrá `comandas.db-wal` y `comandas.db-shm` si existen; 5) arrancá el backend.
+
 ## Base de datos
 Los datos se guardan en `backend/data/comandas.db` (SQLite).
 Hacer backup de ese archivo regularmente.
