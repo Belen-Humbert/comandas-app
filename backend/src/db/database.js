@@ -17,6 +17,9 @@ const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
+// Copia de seguridad del día ANTES de tocar la estructura de la base (ver backup.js)
+require('../backup').startBackups(db, DB_PATH);
+
 function initializeDatabase() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (

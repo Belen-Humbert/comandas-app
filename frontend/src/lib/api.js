@@ -164,3 +164,19 @@ export const fmt = {
   datetime: (d) => d ? new Date(d).toLocaleString('es-AR') : '-',
   time: (d) => d ? new Date(d).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '-',
 };
+export const backups = {
+  list: () => api.get('/backups'),
+  create: () => api.post('/backups'),
+  // Se baja con el token de sesión y se guarda como archivo en la compu
+  download: async (name) => {
+    const blob = await api.get(`/backups/${name}/download`, { responseType: 'blob', timeout: 60000 });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+};
